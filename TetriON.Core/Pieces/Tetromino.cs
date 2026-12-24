@@ -69,7 +69,7 @@ public abstract class Tetromino {
             LastKickOffset = new Point(0, 0);
 
             // ✅ Check for spin even on in-place rotation
-            var isSpin = IsSpin(grid, currentPoint);
+            var isSpin = grid.Game.Settings.EnableAllSpins && IsSpin(grid, currentPoint);
             return (currentPoint, isSpin);
         }
 
@@ -82,7 +82,7 @@ public abstract class Tetromino {
             RotationState = newRotation;
 
             // Check for All-Spin after successful wall kick
-            var isSpin = IsSpin(grid, newPosition.Value);
+            var isSpin = grid.Game.Settings.EnableAllSpins && IsSpin(grid, newPosition.Value);
             return (newPosition.Value, isSpin);
         }
 
