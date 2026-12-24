@@ -235,6 +235,7 @@ public class TetrisGame {
         ResetPosition();
         //Logger.Log($"TetrisGame.SpawnNextPiece: Position reset to ({_tetrominoPoint.X},{_tetrominoPoint.Y})", Logger.LogLevel.Info);
         _canHold = true;
+        _wasLastSpin = false; // a spin belongs to the piece that made it
         ResetLockDelay();
         _lowestYReached = 0;
         _gravityAccumulator = 0f; // Reset gravity accumulator for new piece
@@ -258,8 +259,10 @@ public class TetrisGame {
         if (_currentTetromino == null) return;
 
         Point newPoint = new(_tetrominoPoint.X, _tetrominoPoint.Y + 1);
-        if (_currentTetromino.CanFitAt(_grid, newPoint)) _tetrominoPoint = newPoint;
-        else {
+        if (_currentTetromino.CanFitAt(_grid, newPoint)) {
+            _tetrominoPoint = newPoint;
+            _wasLastSpin = false;
+        } else {
             if (ShouldLockTetromino()) {
                 LockPiece();
                 Raise(new GameEvent(GameEventType.SoftDrop));
@@ -276,6 +279,7 @@ public class TetrisGame {
             newY++;
         }
         int dropped = newY - _tetrominoPoint.Y;
+        if (dropped > 0) _wasLastSpin = false;
         _tetrominoPoint = new Point(_tetrominoPoint.X, newY);
         AddScore(Scoring.GetDropPoints(dropped, isHardDrop: true)); // guideline: 2 pts per hard-drop cell, immediately
 
@@ -318,6 +322,7 @@ public class TetrisGame {
 
         if (_currentTetromino.CanFitAt(_grid, newPoint)) {
             _tetrominoPoint = newPoint;
+            _wasLastSpin = false;
             OnMovementDetected();
             if (direction == MoveDirection.DOWN)
                 AddScore(Scoring.GetDropPoints(1, isHardDrop: false)); // guideline: 1 pt per soft-drop cell, immediately
@@ -341,6 +346,7 @@ public class TetrisGame {
 
         ResetPosition();
         ResetLockDelay();
+        _wasLastSpin = false;
         _canHold = false;
         Raise(new GameEvent(GameEventType.PieceHold));
     }
@@ -400,8 +406,10 @@ public class TetrisGame {
             _previousLineClear = false;
         }
 
+        // Read before CalculateScore updates it, or the first difficult clear counts as back-to-back with itself.
+        bool isBackToBack = _lastClearWasDifficult && IsDifficultClear(linesCleared, _wasLastSpin);
         AddScore(CalculateScore(linesCleared));
-        CalculateAttack(linesCleared);
+        CalculateAttack(linesCleared, isBackToBack);
         ResetLockDelay();
         FetchNextTetromino();
         SpawnNextPiece();
@@ -411,8 +419,8 @@ public class TetrisGame {
     }
 
     public long CalculateScore(int linesCleared) {
-        bool wereCleared = linesCleared > 0;
-        if (!wereCleared) return 0;
+        bool isTSpin = _wasLastSpin && _currentTetromino is T;
+        if (linesCleared <= 0) return isTSpin ? Scoring.GetTSpinPoints(Scoring.TSpinType.Null) : 0;
 
         long totalPoints = 0;
         bool isDifficultClear = IsDifficultClear(linesCleared, _wasLastSpin);
@@ -427,7 +435,9 @@ public class TetrisGame {
                 _comboCount++;
                 Raise(new GameEvent(GameEventType.ComboIncrease, Number: _comboCount));
             } else _comboCount = 0;
-            long lineClearPoints = Scoring.GetLineClearPoints(linesCleared, applyB2B);
+            long lineClearPoints = isTSpin
+                ? Scoring.GetTSpinPoints(GetTSpinType(linesCleared), applyB2B)
+                : Scoring.GetLineClearPoints(linesCleared, applyB2B);
             long comboPoints = Scoring.GetComboPoints(_comboCount);
             totalPoints += lineClearPoints + comboPoints;
         }
@@ -446,12 +456,11 @@ public class TetrisGame {
         return totalPoints;
     }
 
-    public void CalculateAttack(int linesCleared) {
+    public void CalculateAttack(int linesCleared, bool isBackToBack) {
         bool wereCleared = linesCleared > 0;
         if (!wereCleared) return;
 
-        bool applyB2B = IsDifficultClear(linesCleared, _wasLastSpin) && _lastClearWasDifficult;
-        int totalAttack = Attack.CalculateTotalAttack(linesCleared, _wasLastSpin, applyB2B, _comboCount, _grid.IsClear());
+        int totalAttack = Attack.CalculateTotalAttack(linesCleared, _wasLastSpin, isBackToBack, _comboCount, _grid.IsClear());
 
         if (totalAttack > 0) {
             Raise(new GameEvent(GameEventType.AttackSent, Number: totalAttack));
@@ -575,6 +584,13 @@ public class TetrisGame {
     public bool HasMovedDown() {
         return _tetrominoPoint.Y >= _lowestYReached;
     }
+
+    private static Scoring.TSpinType GetTSpinType(int linesCleared) => linesCleared switch {
+        1 => Scoring.TSpinType.Single,
+        2 => Scoring.TSpinType.Double,
+        3 => Scoring.TSpinType.Triple,
+        _ => Scoring.TSpinType.Null
+    };
 
     private bool IsDifficultClear(int linesCleared, bool wasSpin) {
         // Tetris (4 lines) is always difficult
