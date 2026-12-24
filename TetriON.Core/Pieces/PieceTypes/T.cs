@@ -1,5 +1,6 @@
 using System.Drawing;
 using TetriON.Core.Board;
+using TetriON.Core.Game;
 using TetriON.Shared.Utilities;
 
 namespace TetriON.Core.Pieces.PieceTypes;
@@ -57,7 +58,7 @@ public class T : Tetromino {
             LastKickOffset = new Point(0, 0);
 
             var pivot = GetRotationCenter(currentPoint);
-            var isTSpin = CheckTSpin(grid, pivot) && (settings.EnableTSpins || settings.EnableAllSpins);
+            var isTSpin = DetectSpin(grid, pivot, oldRotation, settings);
 
             //TetriON.DebugLog($"T-piece: In-place rotation to ({currentPoint.X}, {currentPoint.Y}), pivot: ({pivot.X}, {pivot.Y}), T-spin: {isTSpin}");
             return (currentPoint, isTSpin);
@@ -79,7 +80,7 @@ public class T : Tetromino {
 
             // Check for T-Spin (only happens with wall kicks)
             var pivot = GetRotationCenter(newPosition.Value);
-            var isTSpin = CheckTSpin(grid, pivot) && (settings.EnableTSpins || settings.EnableAllSpins);
+            var isTSpin = DetectSpin(grid, pivot, oldRotation, settings);
 
             //TetriON.DebugLog($"T-piece: Wall kick successful to ({newPosition.Value.X}, {newPosition.Value.Y}), pivot: ({pivot.X}, {pivot.Y}), T-spin: {isTSpin}");
             return (newPosition.Value, isTSpin);
@@ -89,6 +90,41 @@ public class T : Tetromino {
         return (null, false);
     }
 
+
+    /// <summary>
+    /// Whether the last detected T-Spin was a Mini. Only meaningful when Rotate reported a spin.
+    /// </summary>
+    public bool IsMiniSpin { get; private set; }
+
+    /// <summary>
+    /// Classifies the rotation that just succeeded. Minis count as spins only when enabled.
+    /// </summary>
+    private bool DetectSpin(Grid grid, Point pivot, int oldRotation, GameSettings settings) {
+        IsMiniSpin = false;
+        if (!settings.EnableTSpins && !settings.EnableAllSpins) return false;
+        if (!CheckTSpin(grid, pivot)) return false;
+
+        IsMiniSpin = IsMini(grid, pivot, oldRotation);
+        return !IsMiniSpin || settings.EnableTSpinMini;
+    }
+
+    /// <summary>
+    /// A T-Spin is a Mini when one of the two corners beside the nose is empty,
+    /// unless a quarter turn got there with the 1x2 kick, which always counts as a full spin.
+    /// </summary>
+    private bool IsMini(Grid grid, Point pivot, int oldRotation) {
+        bool isQuarterTurn = Math.Abs(_rotation - oldRotation) != 2;
+        if (isQuarterTurn && Math.Abs(_lastKickOffset.X) == 1 && Math.Abs(_lastKickOffset.Y) == 2) return false;
+
+        (Point first, Point second) = _rotation switch {
+            0 => (new Point(-1, -1), new Point(1, -1)), // up
+            1 => (new Point(1, -1), new Point(1, 1)),   // right
+            2 => (new Point(-1, 1), new Point(1, 1)),   // down
+            _ => (new Point(-1, -1), new Point(-1, 1))  // left
+        };
+        return grid.IsCellEmpty(pivot.X + first.X, pivot.Y + first.Y)
+            || grid.IsCellEmpty(pivot.X + second.X, pivot.Y + second.Y);
+    }
 
     private static bool CheckTSpin(Grid grid, Point pivot) {
         var corners = new Point[] {

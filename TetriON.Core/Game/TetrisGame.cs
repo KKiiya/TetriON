@@ -420,7 +420,7 @@ public class TetrisGame {
 
     public long CalculateScore(int linesCleared) {
         bool isTSpin = _wasLastSpin && _currentTetromino is T;
-        if (linesCleared <= 0) return isTSpin ? Scoring.GetTSpinPoints(Scoring.TSpinType.Null) : 0;
+        if (linesCleared <= 0) return isTSpin ? Scoring.GetTSpinPoints(GetTSpinType(0, IsMiniTSpin)) : 0;
 
         long totalPoints = 0;
         bool isDifficultClear = IsDifficultClear(linesCleared, _wasLastSpin);
@@ -436,7 +436,7 @@ public class TetrisGame {
                 Raise(new GameEvent(GameEventType.ComboIncrease, Number: _comboCount));
             } else _comboCount = 0;
             long lineClearPoints = isTSpin
-                ? Scoring.GetTSpinPoints(GetTSpinType(linesCleared), applyB2B)
+                ? Scoring.GetTSpinPoints(GetTSpinType(linesCleared, IsMiniTSpin), applyB2B)
                 : Scoring.GetLineClearPoints(linesCleared, applyB2B);
             long comboPoints = Scoring.GetComboPoints(_comboCount);
             totalPoints += lineClearPoints + comboPoints;
@@ -460,7 +460,8 @@ public class TetrisGame {
         bool wereCleared = linesCleared > 0;
         if (!wereCleared) return;
 
-        int totalAttack = Attack.CalculateTotalAttack(linesCleared, _wasLastSpin, isBackToBack, _comboCount, _grid.IsClear());
+        bool isFullSpin = _wasLastSpin && !IsMiniTSpin; // a Mini sends the same as a normal clear
+        int totalAttack = Attack.CalculateTotalAttack(linesCleared, isFullSpin, isBackToBack, _comboCount, _grid.IsClear());
 
         if (totalAttack > 0) {
             Raise(new GameEvent(GameEventType.AttackSent, Number: totalAttack));
@@ -585,7 +586,12 @@ public class TetrisGame {
         return _tetrominoPoint.Y >= _lowestYReached;
     }
 
-    private static Scoring.TSpinType GetTSpinType(int linesCleared) => linesCleared switch {
+    private bool IsMiniTSpin => _wasLastSpin && _currentTetromino is T { IsMiniSpin: true };
+
+    private static Scoring.TSpinType GetTSpinType(int linesCleared, bool isMini) => linesCleared switch {
+        0 when isMini => Scoring.TSpinType.Mini,
+        1 when isMini => Scoring.TSpinType.MiniSingle,
+        2 when isMini => Scoring.TSpinType.MiniDouble,
         1 => Scoring.TSpinType.Single,
         2 => Scoring.TSpinType.Double,
         3 => Scoring.TSpinType.Triple,

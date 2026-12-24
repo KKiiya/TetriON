@@ -21,6 +21,7 @@ public static class Scoring {
         { TSpinType.Null, 400 },
         { TSpinType.Mini, 100 },
         { TSpinType.MiniSingle, 200 },
+        { TSpinType.MiniDouble, 400 },
         { TSpinType.Single, 800 },
         { TSpinType.Double, 1200 },
         { TSpinType.Triple, 1600 }
@@ -85,6 +86,7 @@ public static class Scoring {
         Null,
         Mini,
         MiniSingle,
+        MiniDouble,
         Single,
         Double,
         Triple
