@@ -297,10 +297,10 @@ public class TetrisGame {
         // Update position if rotation was successful
         if (point.HasValue) {
             _tetrominoPoint = point.Value;
+            _wasLastSpin = spin; // a blocked rotation moves nothing, so it keeps the previous result
             OnMovementDetected();
         }
 
-        _wasLastSpin = spin;
         if (spin) OnRotationDetected();
 
         // Update ghost position after rotation
